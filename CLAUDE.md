@@ -1,8 +1,4 @@
-# CLAUDE.md
-
-Project guidance for Claude Code working in this repository.
-
-## What this is
+# gravity-hat-espidf
 
 ESP-IDF 6.1 firmware in C for a "gravity hat": a 500-LED WS2812B strip
 wound in a spiral round a hat's crown, on an
@@ -35,7 +31,5 @@ free of warnings too.
 
 ## House style
 
-- Document the status quo: README and comments describe the design as it
-  is now, not how it got here. The same goes for commit messages.
 - Physics constants are per step, at the step period in menuconfig.
 - Mermaid for diagrams, not ASCII art.
