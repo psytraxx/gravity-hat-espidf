@@ -74,8 +74,9 @@ streaks on a fast spin, and twinkling to the treble](docs/sky.gif)
 ### Storm
 
 Rain running down the room over the hat's wall, slanting across it as
-the hat tilts; a loud bang strikes lightning from the crown to the brim.
-The rain stays blue and the lightning white.
+the hat tilts; a loud bang strikes lightning from the crown to the brim,
+or round the wall from the high side to the low when the hat lies on its
+side. The rain stays blue and the lightning white.
 
 ![Rain running down the hat's wall, lightning on loud bangs, and the
 rain slanting as the hat tilts](docs/storm.gif)
@@ -208,7 +209,9 @@ idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
 Keep the hat still for the first second after power on: the gyro
-calibrates its zero offset then.
+calibrates its zero offset then. If the hat moves for the first two
+seconds, it starts uncalibrated and calibrates as soon as it lies still
+for about half a second; the monitor logs the offset it found.
 
 The monitor logs a status line every 100 frames: acceleration,
 rotation rate, sound level and brightness, and the physics, frame and
@@ -317,7 +320,7 @@ the LED task, so the physics on core 0 keeps its time. Flash writes
 pause both cores for moments at a time, so the fluid stutters for the
 few seconds an update takes.
 
-Without a token, anyone on the network hat reflash the hat.
+Without a token, anyone on the network can reflash the hat.
 
 ## Settings
 
@@ -334,7 +337,7 @@ Without a token, anyone on the network hat reflash the hat.
 | Listen to the sound | on | Reads the I2S microphone: the fluid's brightness, the fire, rings, stars and lightning follow it |
 | Microphone pins | 32, 33, 25 | SD, SCK, WS |
 | Brightness in the quiet | 25 % | Loud sounds pulse it up to full |
-| Wi-Fi SSID, password | empty | Network for updates over Wi-Fi; an empty SSID turns Wi-Fi off |
+| Wi-Fi SSID, password | empty | Network for updates over Wi-Fi, up to 32 and 64 characters; an empty SSID turns Wi-Fi off |
 | Hostname | hat | Answers at `http://hat.local/` |
 | Update token | empty | Updates need `Authorization: Bearer <token>`; empty lets anyone on the network update |
 
@@ -384,7 +387,10 @@ line quiet.
 
 **IMU.** The MPU-6500 samples accelerometer (±4 g) and gyro (±1000 °/s)
 at 250 Hz into its FIFO. Each frame uses the mean acceleration and the
-gyro integrated over all samples since the last frame.
+gyro integrated over all samples since the last frame. The gyro's zero
+offset is the mean of 100 readings in a row that agree within about
+3 °/s on every axis; a mean above about 10 °/s counts as a steady turn,
+not an offset.
 
 **Motion filter.** A complementary filter tracks gravity: the gyro turns
 the estimate as the hat tilts, and the accelerometer slowly corrects it.
@@ -504,10 +510,13 @@ that leaves the wall starts again at the edge the rain comes in from,
 anywhere when the hat lies on its side. A bang is a level 15 dB or more
 over its slow average (one second's time constant), at most one every
 0.36 s: it strikes a jagged bolt along the wall from the edge the rain
-comes in from to the other, with a branch now and then, and a bright
-white flash over the whole hat (three quarters of the fluid's power on
-every LED, losing 40 % a frame, so gone within about a tenth of a
-second). The bolt flickers and fades within a third of a second.
+comes in from to the other, with a branch now and then (on a hat lying on
+its side, round the wall from beside its high side to its low one), and a
+bright white flash over the whole hat (three quarters of the fluid's
+power on every LED, losing 40 % a frame, so gone within about a tenth of
+a second). The bolt flickers and fades within a third of a second. The slow
+average follows the sound in every mode, but a bang in another mode
+strikes nothing later on.
 
 **Fluid.** An incompressible FLIP fluid: inviscid Navier-Stokes on a
 staggered grid of 9 × 9 × 7 cells, each 1.4 LED spacings across, about
@@ -518,8 +527,9 @@ narrowing to 57 at the top, as round as cells that size allow; its
 walls are their outer faces. Faces with no cell of the hat on either
 side take no part, as faces beyond the grid's edge do. Each step the
 particles take gravity and the forces of the turning hat (Euler,
-Coriolis, centrifugal), hand their velocity to the grid, and a
-Gauss-Seidel pressure solve (60 passes) makes the flow divergence-free
+Coriolis, centrifugal; from the gyro's mean rate over the frame, as a
+frame holds 4 IMU samples or 5 and a sum over them would jerk the fluid),
+hand their velocity to the grid, and a Gauss-Seidel pressure solve (60 passes) makes the flow divergence-free
 against the walls. The particles take back the change (80 % FLIP, 20 %
 PIC to damp noise), move, and are pushed apart so they stay evenly
 spread; cells packed above two particles get a little outflow, so the
@@ -534,8 +544,9 @@ liquid in a glass does at first.
 LEDs per turn change evenly from 39 at the bottom to 36.8 at the top, so
 LED *i* sits where the LEDs counted so far reach *i*, clockwise from
 LED 0 and climbing a row a turn, on the circle of the hat's radius at
-that height. It shows the fluid half a cell inside the wall in front of
-it, blended from the nearest cell centres: it lights once the density
+that height. These places never change, so they are worked out once at
+the start and kept in a table. An LED shows the fluid half a cell inside
+the wall in front of it, blended from the nearest cell centres: it lights once the density
 there reaches 1.0 and goes dark below 0.4, so a still surface does not
 flicker. Because the spiral climbs a little
 with every LED, a tilted surface shows as a smooth slanted line rather
@@ -550,7 +561,7 @@ than steps.
 | `main/mpu6500.c` | MPU-6500 over SPI: setup, gyro calibration, FIFO reads |
 | `main/mic.c` | I2S microphone on core 1: the loudness of the latest 20 ms and the spectrum of the latest 32 ms |
 | `main/ws2812.c` | The strip through the `espressif/led_strip` component (RMT) |
-| `main/core/` | Everything that needs no hardware: the hat's numbers (`config.h`) and shape (`shape.h`), modes and the switch between them, fluid, fire, spectrum bands, rings, attitude and sky, storm, frames, LED spiral and calibration picture, colours, motion filter, tap detector, sound pulse, IMU sample decoding and batching |
+| `main/core/` | Everything that needs no hardware: the hat's numbers (`config.h`) and shape (`shape.h`), modes and the switch between them, fluid, fire, spectrum bands, rings, attitude and sky, storm, frames, LED spiral and calibration picture, colours, motion filter, tap detector, sound pulse, IMU sample decoding and batching, gyro calibration |
 | `test/host/` | Unity tests for `main/core`, run on the host |
 
 ## Tests
@@ -565,5 +576,5 @@ cmake -S test/host -B build-host && cmake --build build-host
 ctest --test-dir build-host --output-on-failure
 ```
 
-CI runs them and builds the firmware for the ESP32 on every pull request
-and every push to `main`.
+CI runs them and builds the firmware for the ESP32, with the microphone
+on and off, on every pull request and every push to `main`.

@@ -30,6 +30,15 @@ jobs:
           target: esp32
           command: idf.py build
 
+      - name: Build firmware without the microphone
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.1
+          target: esp32
+          command: >-
+            idf.py -B build-no-mic -D SDKCONFIG=build-no-mic/sdkconfig
+            -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.no-mic" build
+
       - name: Upload firmware
         uses: actions/upload-artifact@v7
         with:

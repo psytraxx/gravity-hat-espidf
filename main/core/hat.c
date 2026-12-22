@@ -36,32 +36,57 @@ float hat_led_at_turns(float t)
     return START_LEDS * t + 0.5f * LEDS_CHANGE * t * t;
 }
 
+/* Where each LED sits. It never changes, and working it out takes a sine,
+ * a cosine and square roots per LED, so it is done once. */
+typedef struct {
+    float angle, height;
+    float x, y;  /* from the hat's axis, on the wall */
+    float inset; /* x and y times this lie SAMPLE_INSET inside the wall */
+} led_place_t;
+
+static const led_place_t *place(int led)
+{
+    static led_place_t places[LED_COUNT];
+    static bool ready;
+    if (!ready) {
+        for (int i = 0; i < LED_COUNT; i++) {
+            const float t = turns(i);
+            const float frac = t - floorf(t);
+            const float a = TWO_PI * (HAT_CLOCKWISE ? 1.0f - frac : frac);
+            const float up = (0.5f + t) * HAT_ROW_PITCH_CELLS;
+            led_place_t *p = &places[i];
+            p->angle = a >= TWO_PI ? 0.0f : a;
+            p->height = HAT_START_AT_TOP ? HAT_HEIGHT - up : up;
+            const float r = hat_radius_at(p->height);
+            p->x = r * cosf(p->angle);
+            p->y = r * sinf(p->angle);
+            p->inset = (r - SAMPLE_INSET) / r;
+        }
+        ready = true;
+    }
+    return &places[led];
+}
+
 float hat_led_angle(int led)
 {
-    const float t = turns(led);
-    const float frac = t - floorf(t);
-    const float a = TWO_PI * (HAT_CLOCKWISE ? 1.0f - frac : frac);
-    return a >= TWO_PI ? 0.0f : a;
+    return place(led)->angle;
 }
 
 float hat_led_height(int led)
 {
-    const float up = (0.5f + turns(led)) * HAT_ROW_PITCH_CELLS;
-    return HAT_START_AT_TOP ? HAT_HEIGHT - up : up;
+    return place(led)->height;
 }
 
 vec3_t hat_led_pos(int led)
 {
-    const float a = hat_led_angle(led);
-    const float z = hat_led_height(led);
-    const float r = hat_radius_at(z);
-    return v3(FLUID_NX / 2.0f + r * cosf(a), FLUID_NY / 2.0f + r * sinf(a), z);
+    const led_place_t *p = place(led);
+    return v3(FLUID_NX / 2.0f + p->x, FLUID_NY / 2.0f + p->y, p->height);
 }
 
 vec3_t hat_led_offset(int led)
 {
-    const vec3_t p = hat_led_pos(led);
-    return v3(p.x - FLUID_NX / 2.0f, p.y - FLUID_NY / 2.0f, p.z - HAT_HEIGHT / 2.0f);
+    const led_place_t *p = place(led);
+    return v3(p->x, p->y, p->height - HAT_HEIGHT / 2.0f);
 }
 
 void hat_view_init(hat_view_t *v)
@@ -73,10 +98,9 @@ void hat_view_frame(hat_view_t *v, const fluid_t *f, uint32_t hue, float brightn
 {
     frame_clear(frame);
     for (int i = 0; i < LED_COUNT; i++) {
-        const float a = hat_led_angle(i);
-        const float z = hat_led_height(i);
-        const float r = hat_radius_at(z) - SAMPLE_INSET;
-        const vec3_t at = v3(FLUID_NX / 2.0f + r * cosf(a), FLUID_NY / 2.0f + r * sinf(a), z);
+        const led_place_t *p = place(i);
+        const vec3_t at =
+            v3(FLUID_NX / 2.0f + p->x * p->inset, FLUID_NY / 2.0f + p->y * p->inset, p->height);
         float tint;
         const float density = fluid_sample(f, at, &tint);
         v->lit[i] = density >= (v->lit[i] ? LIGHT_OFF : LIGHT_ON);

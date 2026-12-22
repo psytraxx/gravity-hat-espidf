@@ -78,8 +78,10 @@ void fluid_populate(fluid_t *f);
  * pointing the way the fluid falls. */
 void fluid_step(fluid_t *f, vec3_t accel);
 
-/* How far the hat turned since the last step, as a rotation vector in
- * hat axes. Applies to the following steps until set again. */
+/* How far the hat turns in a step, as a rotation vector in hat axes. A
+ * change from one step to the next pushes the fluid, so it should be the
+ * rate over a fixed step, not a sum over however many samples came in.
+ * Applies to the following steps until set again. */
 void fluid_set_rotation(fluid_t *f, vec3_t rotation);
 
 /* Particle density at `pos`, blended from the nearest cell centres (rest

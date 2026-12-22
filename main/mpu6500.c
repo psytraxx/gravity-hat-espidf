@@ -1,5 +1,6 @@
 #include "mpu6500.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 #include "esp_check.h"
@@ -8,6 +9,7 @@
 #include "freertos/task.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
+#include "gyro_cal.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "mpu6500";
@@ -51,10 +53,14 @@ static const char *TAG = "mpu6500";
 
 #define FIFO_SIZE 512
 
-/* Gyro readings averaged at startup to measure its zero-rate offset. */
-#define CALIBRATION_SAMPLES 50
+/* Gyro readings at startup, 5 ms apart, in which to find its zero-rate
+ * offset: 2 s. If the hat moves all that time, mpu6500_read goes on
+ * looking. */
+#define CALIBRATION_TRIES 400
 
 static vec3_t s_gyro_bias;
+static gyro_cal_t s_cal;
+static bool s_calibrated;
 
 /* The board's turn about the hat's axis, undone on every sample: LED 0's
  * side lies CONFIG_HAT_IMU_YAW_DEG counter-clockwise (seen from above)
@@ -127,6 +133,16 @@ static esp_err_t fifo_reset(void)
     return write_reg(REG_USER_CTRL, USER_I2C_IF_DIS | USER_FIFO_EN);
 }
 
+/* Feed the calibration one reading, until it has found the offset. */
+static void calibrate(vec3_t gyro)
+{
+    if (!s_calibrated && gyro_cal_feed(&s_cal, gyro, &s_gyro_bias)) {
+        s_calibrated = true;
+        ESP_LOGI(TAG, "Gyro offset (%.3f, %.3f, %.3f) rad/s", s_gyro_bias.x, s_gyro_bias.y,
+                 s_gyro_bias.z);
+    }
+}
+
 esp_err_t mpu6500_init(void)
 {
     ESP_RETURN_ON_ERROR(bus_init(), TAG, "bus");
@@ -157,17 +173,20 @@ esp_err_t mpu6500_init(void)
     ESP_RETURN_ON_ERROR(write_reg(REG_ACCEL_CONFIG2, ACCEL_DLPF_99HZ), TAG, "accel2");
     vTaskDelay(pdMS_TO_TICKS(50));
 
-    vec3_t sum = v3(0.0f, 0.0f, 0.0f);
-    imu_sample_t s;
-    for (int i = 0; i < CALIBRATION_SAMPLES; i++) {
+    gyro_cal_init(&s_cal);
+    imu_sample_t s = {0};
+    for (int i = 0; i < CALIBRATION_TRIES && !s_calibrated; i++) {
         ESP_RETURN_ON_ERROR(read_direct(&s), TAG, "calibrate");
-        sum = v3_add(sum, s.gyro);
+        calibrate(s.gyro);
         vTaskDelay(pdMS_TO_TICKS(5));
     }
-    s_gyro_bias = v3_scale(sum, 1.0f / CALIBRATION_SAMPLES);
-    ESP_LOGI(TAG,
-             "WHO_AM_I 0x%02X, accel (%.2f, %.2f, %.2f) g, gyro offset (%.3f, %.3f, %.3f) rad/s",
-             who, s.accel.x, s.accel.y, s.accel.z, s_gyro_bias.x, s_gyro_bias.y, s_gyro_bias.z);
+    if (!s_calibrated) {
+        /* A few deg/s off at most; the mean of a moving hat could be far
+         * more. */
+        ESP_LOGW(TAG, "The hat is moving: the gyro calibrates once it is still");
+    }
+    ESP_LOGI(TAG, "WHO_AM_I 0x%02X, accel (%.2f, %.2f, %.2f) g", who, s.accel.x, s.accel.y,
+             s.accel.z);
 
     ESP_RETURN_ON_ERROR(write_reg(REG_FIFO_EN, FIFO_ACCEL_GYRO), TAG, "fifo en");
     return fifo_reset();
@@ -199,6 +218,7 @@ int mpu6500_read(imu_sample_t *out, int max)
     }
     for (int i = 0; i < n; i++) {
         const imu_sample_t s = mpu6500_decode(&buf[i * MPU6500_SAMPLE_BYTES]);
+        calibrate(s.gyro);
         const vec3_t undo_yaw = v3(0.0f, 0.0f, -YAW_RAD);
         out[i].accel = v3_rotate(s.accel, undo_yaw);
         out[i].gyro = v3_rotate(v3_sub(s.gyro, s_gyro_bias), undo_yaw);

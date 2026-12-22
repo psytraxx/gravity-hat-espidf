@@ -1,6 +1,7 @@
 #include "storm.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <string.h>
 
 #include "hat.h"
@@ -17,6 +18,9 @@
 /* Share of the slow average's gap to the level closed each step: about a
  * second's time constant at 18 ms. */
 #define SLOW_SHARE 0.018f
+/* The hat lies on its side while gravity along its axis is below this, in
+ * g: neither edge is above the other by much. */
+#define SIDE_G 0.3f
 /* The bolt's fade per step, and the share of the flash left after a step:
  * the flash lights the whole hat brightly and is gone within about a
  * tenth of a second. */
@@ -73,6 +77,12 @@ int storm_hear(storm_t *s, float level_db)
     return bang;
 }
 
+void storm_calm(storm_t *s)
+{
+    s->bolt_life = 0.0f;
+    s->flash = 0.0f;
+}
+
 /* Downhill along the wall at column `c`, in columns and rows per step. */
 static void downhill(vec3_t g, float c, float *dc, float *dr)
 {
@@ -99,15 +109,21 @@ static void splat(float grid[STORM_ROWS][STORM_COLS], float c, float r, float v)
 }
 
 /* Draw a jagged bolt into s->bolt, starting from column `c`, row `r` and
- * running downhill; branches go off for a few steps. */
+ * running downhill; branches go off for a few steps. With the hat on its
+ * side it ends at the wall's low side, where downhill does. */
 static void strike(storm_t *s, vec3_t g, float c, float r, int steps)
 {
+    const bool on_side = fabsf(g.z) < SIDE_G;
+    const float low = atan2f(g.y, g.x) / TWO_PI * STORM_COLS;
     for (int k = 0; k < steps; k++) {
         splat(s->bolt, c, r, 1.0f);
         float dc, dr;
         downhill(g, c, &dc, &dr);
         const float n = sqrtf(dc * dc + dr * dr);
         if (n < 1e-3f) {
+            return;
+        }
+        if (on_side && fabsf(remainderf(c - low, STORM_COLS)) < 1.0f) {
             return;
         }
         /* One row's step downhill, jagged sideways. */
@@ -142,15 +158,24 @@ void storm_step(storm_t *s, vec3_t gravity)
             /* Again from the edge the rain comes in from; with the hat on
              * its side, anywhere. */
             s->drop_col[i] = rnd(s) * STORM_COLS;
-            s->drop_row[i] = fabsf(g.z) < 0.3f ? rnd(s) * STORM_ROWS
-                             : g.z < 0.0f      ? STORM_ROWS - 0.5f
-                                               : -0.5f;
+            s->drop_row[i] = fabsf(g.z) < SIDE_G ? rnd(s) * STORM_ROWS
+                             : g.z < 0.0f        ? STORM_ROWS - 0.5f
+                                                 : -0.5f;
         }
         splat(s->rain, s->drop_col[i], s->drop_row[i], 1.0f);
     }
     if (s->bolt_life > 1.0f) {
-        const float r = g.z < 0.0f ? STORM_ROWS - 0.5f : -0.5f;
-        strike(s, g, rnd(s) * STORM_COLS, r, 2 * STORM_ROWS);
+        float c = rnd(s) * STORM_COLS;
+        float r = g.z < 0.0f ? STORM_ROWS - 0.5f : -0.5f;
+        if (fabsf(g.z) < SIDE_G) {
+            /* From beside the wall's high side, either way round it, and
+             * from the higher end by as much as the hat tips. */
+            const float high = atan2f(-g.y, -g.x) / TWO_PI * STORM_COLS;
+            const float off = 1.0f + 2.0f * rnd(s);
+            c = high + (rnd(s) < 0.5f ? -off : off);
+            r = STORM_ROWS * (0.5f - 0.3f * g.z / SIDE_G + 0.3f * (rnd(s) - 0.5f));
+        }
+        strike(s, g, c, r, 2 * STORM_ROWS);
     }
     s->bolt_life = fmaxf(0.0f, fminf(s->bolt_life, 1.0f) - BOLT_FADE);
     s->flash *= FLASH_KEEP;

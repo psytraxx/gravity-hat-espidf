@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdbool.h>
 
 #include "hat.h"
 #include "storm.h"
@@ -139,6 +140,48 @@ static void test_flash(void)
     TEST_ASSERT_LESS_THAN_FLOAT(0.05f, s.flash);
 }
 
+/* A bang heard in another mode does not strike when the storm comes
+ * back; one heard after that does. */
+static void test_calm_drops_an_old_bang(void)
+{
+    storm_init(&s, 7);
+    storm_hear(&s, -50.0f);
+    TEST_ASSERT_TRUE(storm_hear(&s, -20.0f));
+    storm_calm(&s);
+    storm_step(&s, DOWN);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, s.bolt_life);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, s.flash);
+    for (int i = 0; i < STORM_BANG_STEPS; i++) {
+        storm_hear(&s, -50.0f);
+    }
+    TEST_ASSERT_TRUE(storm_hear(&s, -20.0f));
+    storm_step(&s, DOWN);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0.8f, s.bolt_life);
+}
+
+/* With the hat on its side, every bolt runs well round the wall, whichever
+ * side is low, also when the hat tips a little either way (tipped more,
+ * a bolt may leave over the lower edge). */
+static void test_lightning_on_the_side(void)
+{
+    for (uint32_t seed = 1; seed <= 400; seed++) {
+        storm_init(&s, seed * 7919u);
+        storm_hear(&s, -50.0f);
+        storm_hear(&s, -20.0f);
+        const float a = 0.7f * (float)seed, z = 0.15f * (float)((int)(seed % 5) - 2) / 2.0f;
+        storm_step(&s, v3(cosf(a) * sqrtf(1 - z * z), sinf(a) * sqrtf(1 - z * z), z));
+        int cols = 0;
+        for (int c = 0; c < STORM_COLS; c++) {
+            bool lit = false;
+            for (int r = 0; r < STORM_ROWS; r++) {
+                lit |= s.bolt[r][c] > 0.2f;
+            }
+            cols += lit;
+        }
+        TEST_ASSERT_GREATER_THAN_INT(STORM_COLS / 5, cols);
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -148,5 +191,7 @@ int main(void)
     RUN_TEST(test_rain_colour);
     RUN_TEST(test_lightning);
     RUN_TEST(test_flash);
+    RUN_TEST(test_calm_drops_an_old_bang);
+    RUN_TEST(test_lightning_on_the_side);
     return UNITY_END();
 }

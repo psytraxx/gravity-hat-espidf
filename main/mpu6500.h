@@ -12,8 +12,9 @@
 #define MPU6500_SAMPLE_RATE_HZ 250
 #define MPU6500_SAMPLE_MS      (1000 / MPU6500_SAMPLE_RATE_HZ)
 
-/* Set up the bus, configure the chip and calibrate the gyro. The hat
- * should be still while this runs (about half a second). */
+/* Set up the bus, configure the chip and calibrate the gyro, which takes
+ * the hat being still for half a second (gyro_cal.h). If it moves for 2 s,
+ * the gyro runs uncalibrated until mpu6500_read finds the hat still. */
 esp_err_t mpu6500_init(void);
 
 /* Read up to `max` samples from the FIFO, oldest first, gyro bias removed,
