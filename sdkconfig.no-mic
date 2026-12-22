@@ -1,0 +1,2 @@
+# On top of sdkconfig.defaults: the firmware without the microphone (CI).
+CONFIG_HAT_MIC=n

@@ -12,7 +12,8 @@
  * It strikes a jagged bolt from the edge the rain comes in from to the
  * other, with a branch now and then, and a bright flash over the whole
  * hat that is gone within about a tenth of a second; the bolt flickers
- * and fades within about a third of a second.
+ * and fades within about a third of a second. With the hat on its side
+ * the bolt runs round the wall instead, from the high side to the low.
  * The random numbers come from a seeded generator, so a run repeats. */
 #pragma once
 
@@ -47,6 +48,11 @@ void storm_init(storm_t *s, uint32_t seed);
 /* Feed this step's sound level (dB, audio_db); true on a bang, which
  * strikes lightning on the next storm_step. */
 int storm_hear(storm_t *s, float level_db);
+
+/* Put out any lightning, struck or about to be. For a change of mode:
+ * storm_hear goes on listening while another mode is on show, and a bang
+ * from then should not strike when the storm comes back. */
+void storm_calm(storm_t *s);
 
 /* Advance one step. `gravity` is the way gravity points (hat axes, any
  * length). */

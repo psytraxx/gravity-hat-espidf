@@ -95,8 +95,14 @@ static void wifi_init(void)
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi_event, NULL));
 
     wifi_config_t config = {0};
-    strlcpy((char *)config.sta.ssid, CONFIG_HAT_WIFI_SSID, sizeof(config.sta.ssid));
-    strlcpy((char *)config.sta.password, CONFIG_HAT_WIFI_PASSWORD, sizeof(config.sta.password));
+    /* Both may fill their field to the last byte, with no terminator: a
+     * 32-character SSID, a key of 64 hex digits. */
+    _Static_assert(sizeof(CONFIG_HAT_WIFI_SSID) - 1 <= sizeof(config.sta.ssid),
+                   "The Wi-Fi SSID is longer than 32 characters");
+    _Static_assert(sizeof(CONFIG_HAT_WIFI_PASSWORD) - 1 <= sizeof(config.sta.password),
+                   "The Wi-Fi password is longer than 64 characters");
+    memcpy(config.sta.ssid, CONFIG_HAT_WIFI_SSID, sizeof(CONFIG_HAT_WIFI_SSID) - 1);
+    memcpy(config.sta.password, CONFIG_HAT_WIFI_PASSWORD, sizeof(CONFIG_HAT_WIFI_PASSWORD) - 1);
     config.sta.threshold.authmode =
         CONFIG_HAT_WIFI_PASSWORD[0] != '\0' ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
     /* Ignore WPA3 compatibility (RSN override) elements. Some routers, such as

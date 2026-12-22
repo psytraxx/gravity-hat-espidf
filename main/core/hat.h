@@ -7,7 +7,10 @@
  * and climbs (or drops) HAT_ROW_PITCH LED spacings per turn. A turn holds
  * HAT_LEDS_PER_TURN_BOTTOM LEDs at the bottom and HAT_LEDS_PER_TURN_TOP
  * at the top, changing evenly in between; each LED sits on the circle of
- * the hat's radius at its height. */
+ * the hat's radius at its height.
+ *
+ * The places are worked out on the first call and kept; `led` has to be
+ * within the strip. Not for use from two tasks at once before then. */
 #pragma once
 
 #include <stdbool.h>

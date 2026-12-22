@@ -117,7 +117,8 @@ void app_main(void)
     s_frames = xQueueCreate(1, sizeof(frame_t));
     xTaskCreatePinnedToCore(led_task, "leds", 4096, NULL, 5, NULL, 1);
 
-    /* Calibrates the gyro, so the hat should be still. */
+    /* Calibrates the gyro if the hat is still; else mpu6500_read does, once
+     * it is. */
     const bool have_imu = mpu6500_init() == ESP_OK;
     if (!have_imu) {
         ESP_LOGW(TAG, "No MPU-6500: check the wiring (README.md#wiring). "
@@ -201,6 +202,8 @@ void app_main(void)
 
         if (mode_switch_feed(&modes, imu.accel, CONFIG_HAT_FRAME_MS / 1000.0f)) {
             ESP_LOGI(TAG, "Mode: %s", mode_name(modes.mode));
+            /* Bangs heard in the other modes strike nothing later on. */
+            storm_calm(&storm);
         }
 
         /* The latest 20 ms of sound sets the brightness; without a
@@ -251,7 +254,7 @@ void app_main(void)
             storm_step(&storm, motion.gravity);
             break;
         default:
-            fluid_set_rotation(&fluid, imu.rotation);
+            fluid_set_rotation(&fluid, v3_scale(imu.mean_rate, CONFIG_HAT_FRAME_MS / 1000.0f));
             fluid_step(&fluid, accel);
             break;
         }
