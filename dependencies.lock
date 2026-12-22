@@ -27,6 +27,6 @@ direct_dependencies:
 - espressif/led_strip
 - espressif/mdns
 - idf
-manifest_hash: a8aac6702e91f438e46ed2fb13a4ca7341dc6dc3d34087cdfec9ab9b6a3c6c0e
+manifest_hash: d4dec1890c2df6d72d6fcc90855a34cb02ce4237778f39669fd1d4f30a0653a1
 target: esp32
 version: 3.0.0
